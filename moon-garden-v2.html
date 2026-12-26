@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>《月下花海》</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #01040c;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #e8f4ff;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas { display: block; position: fixed; inset: 0; z-index: 1; }
+  #intro {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(ellipse at 50% 42%, rgba(18, 68, 130, 0.42), transparent 55%),
+      linear-gradient(180deg, rgba(2, 8, 20, 0.95), rgba(3, 13, 32, 0.9) 55%, rgba(1, 5, 14, 0.97));
+    backdrop-filter: blur(10px);
+    transition: opacity 1.3s ease, visibility 1.3s;
+  }
+  #intro.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .card {
+    width: min(88vw, 480px); padding: 32px 28px; border-radius: 22px;
+    background: linear-gradient(145deg, rgba(10, 30, 64, 0.74), rgba(4, 12, 30, 0.84));
+    border: 1px solid rgba(110, 190, 255, 0.24);
+    box-shadow: 0 24px 80px rgba(0,0,0,.65), 0 0 60px rgba(40,130,255,.12);
+  }
+  .card-sub { font-size: 13px; color: #9cc8ee; letter-spacing: 2px; }
+  .card-title {
+    margin-top: 10px; font-size: clamp(28px, 7vw, 42px); font-weight: 700; letter-spacing: 6px;
+    background: linear-gradient(90deg, #fff 0%, #9fd8ff 50%, #5eb2ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .card-desc { margin-top: 16px; font-size: 13px; color: #93badf; letter-spacing: 2px; }
+  .enter-btn {
+    margin-top: 26px; width: 100%; padding: 14px 20px; border-radius: 999px;
+    border: 1px solid rgba(125, 205, 255, 0.55);
+    background: linear-gradient(90deg, rgba(28,98,190,.58), rgba(36,140,235,.48));
+    color: #f2faff; font-size: 15px; letter-spacing: 3px; font-weight: 600;
+    cursor: pointer; box-shadow: 0 0 28px rgba(55,160,255,.38); position: relative; z-index: 35;
+  }
+  .enter-btn:active { transform: scale(.985); }
+  .loading-tip { margin-top: 12px; font-size: 11px; color: #6e96bf; text-align: center; letter-spacing: 1px; }
+  #hud { position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 1.2s ease .3s; }
+  #hud.show { opacity: 1; }
+  .hud-title {
+    position: absolute; top: 20px; left: 22px; font-size: 15px; letter-spacing: 4px;
+    color: rgba(225,244,255,.92); text-shadow: 0 0 18px rgba(80,180,255,.75);
+  }
+  .hud-title small { display: block; margin-top: 4px; font-size: 11px; letter-spacing: 1.5px; color: rgba(150,200,240,.65); }
+  .hud-controls {
+    position: absolute; right: 16px; bottom: 22px; display: flex; gap: 8px;
+    flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; z-index: 25;
+  }
+  .chip {
+    padding: 8px 13px; border-radius: 999px; font-size: 12px; letter-spacing: 1px;
+    color: #d9eeff; background: rgba(8,26,56,.62);
+    border: 1px solid rgba(120,195,255,.3); backdrop-filter: blur(8px); cursor: pointer;
+  }
+  .chip.active { background: rgba(32,105,195,.55); border-color: rgba(150,220,255,.65); }
+  .hud-bottom {
+    position: absolute; left: 0; right: 0; bottom: 24px; text-align: center;
+    font-size: 12px; letter-spacing: 2.5px; color: rgba(178,215,248,.78);
+    padding: 0 120px 0 20px; transition: opacity 1s ease;
+  }
+  #dialogue {
+    position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%);
+    font-size: clamp(16px, 3.2vw, 22px); letter-spacing: 5px; color: #eef9ff;
+    text-shadow: 0 0 24px rgba(95,190,255,.9); opacity: 0;
+    transition: opacity 1.6s ease; white-space: nowrap;
+  }
+  #dialogue.show { opacity: 1; }
+  .vignette {
+    position: fixed; inset: 0; z-index: 10; pointer-events: none;
+    background: radial-gradient(circle at 50% 48%, transparent 42%, rgba(0,4,14,.62) 100%);
+  }
+  #bgmPanel {
+    position: fixed; inset: 0; z-index: 50; display: none; align-items: center;
+    justify-content: center; background: rgba(1,5,14,.78); backdrop-filter: blur(8px);
+  }
+  #bgmPanel.open { display: flex; }
+  .bgm-card {
+    width: min(90vw, 430px); padding: 24px; border-radius: 18px;
+    background: linear-gradient(145deg, rgba(12,34,70,.94), rgba(4,14,34,.97));
+    border: 1px solid rgba(110,190,255,.3);
+  }
+  .bgm-card h3 { font-size: 16px; letter-spacing: 2px; margin-bottom: 10px; }
+  .bgm-card p { font-size: 12px; color: #9ec0e4; line-height: 1.6; margin-bottom: 14px; }
+  .bgm-input {
+    width: 100%; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid rgba(110,190,255,.35); background: rgba(2,10,24,.8);
+    color: #e8f4ff; font-size: 12px; outline: none; margin-bottom: 12px;
+  }
+  .bgm-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .bgm-btn {
+    flex: 1; min-width: 100px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid rgba(120,200,255,.45); background: rgba(30,100,190,.45);
+    color: #eef8ff; font-size: 12px; letter-spacing: 1px; cursor: pointer; text-align: center;
+  }
+  .bgm-btn.secondary { background: rgba(20,40,70,.6); border-color: rgba(120,180,230,.25); }
+</style>
+</head>
+<body>
+<div id="intro">
+  <div class="card">
+    <div class="card-sub">做好了，已经为你打开</div>
+    <div class="card-title">《月下花海》</div>
+    <div class="card-desc">戴上耳机，慢慢走向她吧。</div>
+    <button class="enter-btn" id="enterBtn" type="button">进入花海 · 开启声音</button>
+    <div class="loading-tip" id="loadingTip">正在准备场景…</div>
+  </div>
+</div>
+<div class="vignette"></div>
+<div id="hud">
+  <div class="hud-title">《月下花海》<small>3D IMMERSIVE SCENE</small></div>
+  <div id="dialogue">“你终于来了。”</div>
+  <div class="hud-bottom" id="hintText">慢慢向前走 · 拖动画面可环视</div>
+  <div class="hud-controls">
+    <div class="chip active" id="btnAuto">自动漫步</div>
+    <div class="chip" id="btnMusic">BGM：开</div>
+    <div class="chip" id="btnBgmSource">更换BGM</div>
+    <div class="chip" id="btnReset">重置视角</div>
+  </div>
+</div>
+<div id="bgmPanel">
+  <div class="bgm-card">
+    <h3>设置背景音乐《Amnesia [Slowed]》</h3>
+    <p>先下载好 Amnesia [Slowed] 音频文件，再点下方“选择本地文件”；也可以粘贴音频直链：</p>
+    <input class="bgm-input" id="bgmUrlInput" type="text" placeholder="粘贴 https://.../amnesia.mp3" />
+    <div class="bgm-actions">
+      <button class="bgm-btn" id="bgmApplyUrl" type="button">应用直链</button>
+      <button class="bgm-btn" id="bgmPickFile" type="button">选择本地文件</button>
+      <button class="bgm-btn secondary" id="bgmClose" type="button">关闭</button>
+    </div>
+    <input id="bgmFileInput" type="file" accept="audio/*" style="display:none" />
+  </div>
+</div>
+<audio id="bgmAudio" loop preload="auto" style="display:none"></audio>
+<script>
+(function () {
+  "use strict";
+  const loadingTip = document.getElementById("loadingTip");
+  const introEl = document.getElementById("intro");
+  const hudEl = document.getElementById("hud");
+  const enterBtn = document.getElementById("enterBtn");
+  const dialogueEl = document.getElementById("dialogue");
+  const hintText = document.getElementById("hintText");
+  const btnAuto = document.getElementById("btnAuto");
+  const btnMusic = document.getElementById("btnMusic");
+  const btnBgmSource = document.getElementById("btnBgmSource");
+  const btnReset = document.getElementById("btnReset");
+  const bgmPanel = document.getElementById("bgmPanel");
+  const bgmUrlInput = document.getElementById("bgmUrlInput");
+  const bgmApplyUrl = document.getElementById("bgmApplyUrl");
+  const bgmPickFile = document.getElementById("bgmPickFile");
+  const bgmClose = document.getElementById("bgmClose");
+  const bgmFileInput = document.getElementById("bgmFileInput");
+  const bgmAudio = document.getElementById("bgmAudio");
+  let hasEntered = false;
+  let autoWalk = true;
+  let bgmEnabled = true;
+  let audioStarted = false;
+
+  function startSynthFallback() {
+    if (window.__synthStarted) return;
+    window.__synthStarted = true;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const master = ctx.createGain();
+    master.gain.value = 0.001;
+    master.connect(ctx.destination);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 600;
+    filter.connect(master);
+    [61.74, 92.5, 123.47, 185, 220, 277.18].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = i % 2 ? "triangle" : "sine";
+      osc.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = 0.11 / (1 + i * 0.25);
+      osc.connect(g);
+      g.connect(filter);
+      osc.start();
+    });
+    master.gain.exponentialRampToValueAtTime(0.65, ctx.currentTime + 2.5);
+    window.__synthMaster = master;
+  }
+
+  function syncAudio() {
+    if (!audioStarted) return;
+    if (bgmAudio.src) {
+      if (bgmEnabled) bgmAudio.play().catch(() => {});
+      else bgmAudio.pause();
+    } else if (bgmEnabled) startSynthFallback();
+  }
+
+  enterBtn.addEventListener("click", () => {
+    if (hasEntered) return;
+    hasEntered = true;
+    audioStarted = true;
+    introEl.classList.add("hidden");
+    setTimeout(() => hudEl.classList.add("show"), 350);
+    syncAudio();
+  });
+
+  btnAuto.addEventListener("click", () => {
+    autoWalk = !autoWalk;
+    btnAuto.classList.toggle("active", autoWalk);
+    if (window.__setAutoWalk) window.__setAutoWalk(autoWalk);
+  });
+
+  btnMusic.addEventListener("click", () => {
+    bgmEnabled = !bgmEnabled;
+    btnMusic.textContent = bgmEnabled ? "BGM：开" : "BGM：关";
+    btnMusic.classList.toggle("active", bgmEnabled);
+    syncAudio();
+  });
+
+  btnBgmSource.addEventListener("click", () => bgmPanel.classList.add("open"));
+  bgmClose.addEventListener("click", () => bgmPanel.classList.remove("open"));
+
+  bgmApplyUrl.addEventListener("click", () => {
+    const url = bgmUrlInput.value.trim();
+    if (!url) return;
+    bgmAudio.src = url;
+    bgmAudio.load();
+    audioStarted = true;
+    bgmPanel.classList.remove("open");
+    syncAudio();
+  });
+
+  bgmPickFile.addEventListener("click", () => bgmFileInput.click());
+  bgmFileInput.addEventListener("change", () => {
+    const file = bgmFileInput.files && bgmFileInput.files[0];
+    if (!file) return;
+    bgmAudio.src = URL.createObjectURL(file);
+    bgmAudio.load();
+    audioStarted = true;
+    bgmPanel.classList.remove("open");
+    syncAudio();
+  });
+
+  btnReset.addEventListener("click", () => {
+    if (window.__resetCamera) window.__resetCamera();
+  });
+
+  const THREE_URLS = [
+    "https://cdn.staticfile.org/three.js/r128/three.min.js",
+    "https://lib.baomitu.com/three.js/r128/three.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+    "https://unpkg.com/three@0.128.0/build/three.min.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"
+  ];
+
+  function loadScriptList(urls, index, onSuccess, onFail) {
+    if (index >= urls.length) return onFail();
+    const s = document.createElement("script");
+    s.src = urls[index];
+    s.onload = () => onSuccess();
+    s.onerror = () => loadScriptList(urls, index + 1, onSuccess, onFail);
+    document.head.appendChild(s);
+  }
+
+  loadingTip.textContent = "正在加载渲染环境…";
+
+  loadScriptList(
+    THREE_URLS,
+    0,
+    () => {
+      loadingTip.textContent = "3D 场景已就绪，点击进入";
+      try { init3D(); } catch (err) { init2DFallback(); }
+    },
+    () => {
+      loadingTip.textContent = "已启用轻量模式，点击进入";
+      init2DFallback();
+    }
+  );
+
+  function init3D() {
+    const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x031026, 0.0085);
+    const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 800);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.4 : 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    document.body.appendChild(renderer.domElement);
+    const clock = new THREE.Clock();
+    const uTime = { value: 0 };
+
+    function pathX(z) { return Math.sin(z * 0.068) * 4.8 * Math.exp(z * 0.006); }
+    function terrainHeight(x, z) {
+      let h = Math.sin(x * 0.042) * Math.cos(z * 0.038) * 1.05 +
+              Math.sin((x + z * 0.7) * 0.03) * 0.65 +
+              Math.cos(x * 0.09 - z * 0.05) * 0.25;
+      const px = pathX(z);
+      const d = Math.abs(x - px);
+      h *= 1.0 - Math.exp(-(d * d) / 34.0) * 0.82;
+      const dx = x, dz = z + 48.5;
+      h += Math.exp(-(dx * dx * 0.85 + dz * dz) / 150.0) * 2.15;
+      return h;
+    }
+
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: { uTime },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec3 vDir;
+        uniform float uTime;
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+        void main() {
+          vec3 dir = normalize(vDir);
+          float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+          vec3 col = mix(vec3(0.04, 0.19, 0.42), vec3(0.018, 0.085, 0.22), smoothstep(0.42, 0.63, h));
+          col = mix(col, vec3(0.008, 0.025, 0.075), smoothstep(0.62, 0.96, h));
+          vec3 p = dir * 230.0;
+          float rnd = hash31(floor(p));
+          float star = step(0.9962, rnd) * smoothstep(0.36, 0.0, length(fract(p) - 0.5));
+          col += vec3(0.78, 0.92, 1.0) * star * (0.6 + 0.4 * sin(uTime * 2.0 + rnd * 50.0)) * 1.6;
+          gl_FragColor = vec4(col, 1.0);
+        }`
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(420, 32, 24), skyMat));
+
+    function makeGlow(inner, mid) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      g.addColorStop(0, inner);
+      g.addColorStop(0.25, mid);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const moonGroup = new THREE.Group();
+    moonGroup.position.set(22, 46, -175);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeGlow("rgba(210,245,255,.95)", "rgba(80,180,255,.55)"),
+      transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    halo.scale.set(95, 95, 1);
+    moonGroup.add(halo);
+    const cMoon = document.createElement("canvas");
+    cMoon.width = cMoon.height = 256;
+    const mctx = cMoon.getContext("2d");
+    mctx.beginPath();
+    mctx.arc(128, 128, 68, 0, Math.PI * 2);
+    mctx.fillStyle = "#dff7ff";
+    mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath();
+    mctx.arc(158, 108, 62, 0, Math.PI * 2);
+    mctx.fill();
+    const moonCore = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(cMoon),
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    moonCore.scale.set(22, 22, 1);
+    moonGroup.add(moonCore);
+    scene.add(moonGroup);
+
+    const gGeo = new THREE.PlaneGeometry(320, 320, 70, 70);
+    gGeo.rotateX(-Math.PI / 2);
+    const gp = gGeo.attributes.position;
+    for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)) - 0.15);
+    gGeo.computeVertexNormals();
+    const ground = new THREE.Mesh(gGeo,
+      new THREE.MeshStandardMaterial({ color: 0x041328, roughness: 0.88, emissive: 0x010817 }));
+    ground.position.z = -35;
+    scene.add(ground);
+    const dLight = new THREE.DirectionalLight(0x6ec4ff, 1.5);
+    dLight.position.set(24, 48, -120);
+    scene.add(dLight);
+    scene.add(new THREE.AmbientLight(0x1a4f96, 0.85));
+
+    const palette = [0x3aa8ff, 0x6cd4ff, 0x9be8ff, 0x4f7dff, 0x8bb8ff, 0xd6f4ff].map(c => new THREE.Color(c));
+    const SEA_COUNT = IS_MOBILE ? 4200 : 7500;
+    const seaGeo = new THREE.BufferGeometry();
+    const sPos = new Float32Array(SEA_COUNT * 3);
+    const sCol = new Float32Array(SEA_COUNT * 3);
+    const sPhase = new Float32Array(SEA_COUNT);
+    const sSize = new Float32Array(SEA_COUNT);
+    for (let i = 0; i < SEA_COUNT; i++) {
+      const x = (Math.random() - 0.5) * 230;
+      const z = 36 - Math.pow(Math.random(), 0.72) * 175;
+      sPos[i * 3] = x;
+      sPos[i * 3 + 1] = terrainHeight(x, z) + 0.45 + Math.random() * 0.7;
+      sPos[i * 3 + 2] = z;
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      const b = 0.55 + Math.random() * 0.75;
+      sCol[i * 3] = c.r * b;
+      sCol[i * 3 + 1] = c.g * b;
+      sCol[i * 3 + 2] = c.b * b;
+      sPhase[i] = Math.random() * Math.PI * 2;
+      sSize[i] = 1.2 + Math.random() * 2.4;
+    }
+    seaGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
+    seaGeo.setAttribute("aColor", new THREE.BufferAttribute(sCol, 3));
+    seaGeo.setAttribute("aPhase", new THREE.BufferAttribute(sPhase, 1));
+    seaGeo.setAttribute("aSize", new THREE.BufferAttribute(sSize, 1));
+
+    const seaMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime, uPixelRatio: { value: Math.min(devicePixelRatio, 2) } },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aPhase;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vec3 p = position;
+          float wave = sin(p.x * 0.075 + uTime * 1.15) * cos(p.z * 0.055 - uTime * 0.85);
+          p.y += wave * 0.32;
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(aSize * uPixelRatio * (115.0 / max(-mvPos.z, 1.0)), 1.0, 16.0);
+          vColor = aColor;
+          vTwinkle = 0.55 + 0.45 * sin(uTime * 2.0 + aPhase + wave * 2.0);
+          gl_Position = projectionMatrix * mvPos;
+        }`,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          float glow = pow(smoothstep(0.5, 0.0, d), 2.6);
+          vec3 col = mix(vColor, vec3(0.85, 0.98, 1.0), glow * 0.55) * (0.9 + 0.8 * vTwinkle);
+          gl_FragColor = vec4(col, glow * 0.85);
+        }`
+    });
+    scene.add(new THREE.Points(seaGeo, seaMat));
+
+    const girlRoot = new THREE.Group();
+    const GIRL_Z = -48.5;
+    const GIRL_Y = terrainHeight(0, GIRL_Z);
+    girlRoot.position.set(0, GIRL_Y, GIRL_Z);
+    scene.add(girlRoot);
+    const girlBody = new THREE.Group();
+    girlRoot.add(girlBody);
+    const gMat = new THREE.MeshBasicMaterial({ color: 0x051226 });
+    function addPart(geo, pos, rot, scale) {
+      const m = new THREE.Mesh(geo, gMat);
+      if (pos) m.position.set(...pos);
+      if (rot) m.rotation.set(...rot);
+      if (scale) m.scale.set(...scale);
+      girlBody.add(m);
+    }
+    addPart(new THREE.CylinderGeometry(0.24, 1.08, 1.95, 20), [0, 1.02, 0]);
+    addPart(new THREE.CylinderGeometry(0.19, 0.24, 0.72, 14), [0, 2.26, 0], null, [1, 1, 0.78]);
+    addPart(new THREE.SphereGeometry(0.26, 12), [0, 2.62, 0], null, [1.12, 0.55, 0.72]);
+    addPart(new THREE.SphereGeometry(0.23, 14), [0, 3.14, 0.02], null, [0.9, 1.06, 0.92]);
+    addPart(new THREE.ConeGeometry(0.34, 1.55, 12, 4, true), [0, 2.48, -0.16], [-0.14, 0, 0]);
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeGlow("rgba(160,235,255,.85)", "rgba(60,165,255,.4)"),
+      transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    aura.position.set(0, 2.35, -0.35);
+    aura.scale.set(8.5, 9.5, 1);
+    girlRoot.add(aura);
+
+    let walkProgress = 0;
+    let targetYaw = 0, targetPitch = 0, curYaw = 0, curPitch = 0;
+    let dragging = false, lastX = 0, lastY = 0;
+
+    function getBasePos(t) {
+      const z = 30 + (-36.5 - 30) * (1 - Math.pow(1 - t, 1.55));
+      const x = pathX(z) * 0.82 + Math.sin(t * Math.PI * 2) * 0.35;
+      const y = terrainHeight(x, z) + 2.55 + Math.sin(t * Math.PI) * 0.45;
+      return new THREE.Vector3(x, y, z);
+    }
+    const dom = renderer.domElement;
+    dom.addEventListener("mousedown", e => {
+      if (!hasEntered) return;
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!dragging || !hasEntered) return;
+      targetYaw = Math.max(-1.1, Math.min(1.1, targetYaw - (e.clientX - lastX) * 0.0032));
+      targetPitch = Math.max(-0.35, Math.min(0.45, targetPitch + (e.clientY - lastY) * 0.0024));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => dragging = false);
+    dom.addEventListener("touchstart", e => {
+      if (!hasEntered || !e.touches[0]) return;
+      dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    }, { passive: true });
+    window.addEventListener("touchmove", e => {
+      if (!dragging || !hasEntered || !e.touches[0]) return;
+      targetYaw = Math.max(-1.1, Math.min(1.1, targetYaw - (e.touches[0].clientX - lastX) * 0.0032));
+      targetPitch = Math.max(-0.35, Math.min(0.45, targetPitch + (e.touches[0].clientY - lastY) * 0.0024));
+      lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    }, { passive: true });
+    window.addEventListener("touchend", () => dragging = false, { passive: true });
+
+    window.__setAutoWalk = v => { autoWalk = v; };
+    window.__resetCamera = () => {
+      walkProgress = 0; targetYaw = 0; targetPitch = 0;
+      autoWalk = true; btnAuto.classList.add("active");
+      dialogueEl.classList.remove("show");
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+      uTime.value = t;
+      if (hasEntered && autoWalk) walkProgress = Math.min(1, walkProgress + dt * 0.0155);
+      const basePos = getBasePos(walkProgress);
+      const baseLook = new THREE.Vector3(0, GIRL_Y + 2.15, GIRL_Z + (1 - walkProgress) * 8);
+      curYaw += (targetYaw - curYaw) * 0.06;
+      curPitch += (targetPitch - curPitch) * 0.06;
+      basePos.x += Math.sin(t * 0.55) * 0.16;
+      basePos.y += Math.sin(t * 0.85) * 0.1;
+      const off = basePos.clone().sub(baseLook);
+      const radius = off.length();
+      const angle = Math.atan2(off.x, off.z) + curYaw;
+      camera.position.set(
+        baseLook.x + Math.sin(angle) * radius,
+        baseLook.y + Math.abs(Math.cos(angle) * radius) * 0.28 + curPitch * 5,
+        baseLook.z + Math.cos(angle) * radius
+      );
+      camera.lookAt(baseLook);
+      if (walkProgress > 0.74) {
+        dialogueEl.classList.add("show");
+        hintText.style.opacity = "0.25";
+      } else {
+        dialogueEl.classList.remove("show");
+        hintText.style.opacity = "1";
+      }
+      girlBody.rotation.y = 0.18 - 0.3 * Math.max(0, (walkProgress - 0.45) / 0.45);
+      aura.material.opacity = 0.56 + 0.14 * Math.sin(t * 1.6);
+      renderer.render(scene, camera);
+    }
+    animate();
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  }
+
+  function init2DFallback() {
+    const canvas = document.createElement("canvas");
+    canvas.style.position = "fixed";
+    canvas.style.inset = "0";
+    canvas.style.zIndex = "1";
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    let W, H;
+    function resize() {
+      W = canvas.width = innerWidth * Math.min(devicePixelRatio, 2);
+      H = canvas.height = innerHeight * Math.min(devicePixelRatio, 2);
+    }
+    resize();
+    window.addEventListener("resize", resize);
+    const flowers = Array.from({ length: 1400 }, () => ({
+      x: Math.random(), y: 0.55 + Math.random() * 0.45,
+      r: 1 + Math.random() * 2.4,
+      phase: Math.random() * Math.PI * 2,
+      c: Math.random() < 0.5 ? "#66c6ff" : "#9de8ff"
+    }));
+    const stars = Array.from({ length: 260 }, () => ({
+      x: Math.random(), y: Math.random() * 0.55,
+      r: 0.6 + Math.random() * 1.6, phase: Math.random() * Math.PI * 2
+    }));
+    let walk = 0;
+    window.__setAutoWalk = v => { autoWalk = v; };
+    window.__resetCamera = () => {
+      walk = 0; autoWalk = true; btnAuto.classList.add("active");
+      dialogueEl.classList.remove("show");
+    };
+    function draw(t) {
+      requestAnimationFrame(draw);
+      if (hasEntered && autoWalk) walk = Math.min(1, walk + 0.0012);
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#010512");
+      g.addColorStop(0.5, "#061c44");
+      g.addColorStop(0.72, "#0e437c");
+      g.addColorStop(1, "#020817");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      stars.forEach(s => {
+        ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 1.5 + s.phase));
+        ctx.fillStyle = "#cdeeff";
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      const mx = W * 0.62, my = H * 0.2;
+      const mg = ctx.createRadialGradient(mx, my, 5, mx, my, H * 0.22);
+      mg.addColorStop(0, "rgba(170,230,255,.85)");
+      mg.addColorStop(0.4, "rgba(60,160,255,.25)");
+      mg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(mx, my, H * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mx, my, H * 0.045, 0, Math.PI * 2);
+      ctx.fillStyle = "#e8fbff";
+      ctx.fill();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(mx + H * 0.02, my - H * 0.012, H * 0.042, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      flowers.forEach(f => {
+        const wave = Math.sin(t * 1.2 + f.phase + f.x * 12) * 0.008;
+        const x = f.x * W;
+        const y = (f.y + wave) * H;
+        const glow = 0.45 + 0.55 * Math.abs(Math.sin(t * 2 + f.phase));
+        ctx.globalAlpha = glow * 0.85;
+        ctx.fillStyle = f.c;
+        ctx.beginPath();
+        ctx.arc(x, y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      const scale = 1 + walk * 0.85;
+      const gx = W * 0.5;
+      const gy = H * 0.55;
+      const s = H * 0.0016 * scale;
+      const gg = ctx.createRadialGradient(gx, gy - 30 * s, 2, gx, gy - 30 * s, 90 * s);
+      gg.addColorStop(0, "rgba(120,210,255,.55)");
+      gg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 30 * s, 90 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#040d1d";
+      ctx.beginPath();
+      ctx.moveTo(gx - 22 * s, gy + 90 * s);
+      ctx.lineTo(gx - 8 * s, gy - 20 * s);
+      ctx.lineTo(gx + 8 * s, gy - 20 * s);
+      ctx.lineTo(gx + 24 * s, gy + 90 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(gx, gy - 32 * s, 10 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(gx - 8 * s, gy - 36 * s);
+      ctx.quadraticCurveTo(gx - 26 * s, gy - 10 * s, gx - 14 * s, gy + 25 * s);
+      ctx.quadraticCurveTo(gx - 4 * s, gy + 5 * s, gx - 4 * s, gy - 26 * s);
+      ctx.fill();
+      if (walk > 0.7) {
+        dialogueEl.classList.add("show");
+        hintText.style.opacity = "0.25";
+      } else {
+        dialogueEl.classList.remove("show");
+        hintText.style.opacity = "1";
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+})();
+</script>
+</body>
+</html>

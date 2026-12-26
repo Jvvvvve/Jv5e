@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>废弃混凝土廊架 3D 漫游</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0d120d;
+      font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      color: #f0f4e8;
+      background: rgba(12, 18, 12, 0.62);
+      backdrop-filter: blur(8px);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.55;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      pointer-events: none;
+      user-select: none;
+    }
+    #hud b { color: #ffd27a; }
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 0 6px rgba(0,0,0,0.6);
+      pointer-events: none;
+      z-index: 9;
+    }
+    #mobilePad {
+      position: fixed;
+      right: 18px;
+      bottom: 22px;
+      z-index: 20;
+      display: grid;
+      grid-template-columns: 58px 58px 58px;
+      grid-template-rows: 58px 58px 58px;
+      gap: 6px;
+      user-select: none;
+    }
+    .pad-btn {
+      background: rgba(20, 28, 20, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      backdrop-filter: blur(6px);
+      touch-action: none;
+    }
+    .pad-btn:active { background: rgba(120, 180, 90, 0.65); }
+    #btnUp    { grid-column: 2; grid-row: 1; }
+    #btnLeft  { grid-column: 1; grid-row: 2; }
+    #btnDown  { grid-column: 2; grid-row: 3; }
+    #btnRight { grid-column: 3; grid-row: 2; }
+    @media (min-width: 900px) {
+      #mobilePad { display: none; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <b>W/S/↑/↓</b> 前后移动 &nbsp;·&nbsp; <b>A/D/←/→</b> 左右移动<br/>
+    <b>鼠标拖拽 / 点击锁定</b> 环顾 &nbsp;·&nbsp; <b>Shift</b> 加速<br/>
+    手机：拖拽看四周，右下角按钮移动
+  </div>
+  <div id="crosshair"></div>
+
+  <div id="mobilePad">
+    <div class="pad-btn" id="btnUp">▲</div>
+    <div class="pad-btn" id="btnLeft">◀</div>
+    <div class="pad-btn" id="btnRight">▶</div>
+    <div class="pad-btn" id="btnDown">▼</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcfe3d6);
+    scene.fog = new THREE.FogExp2(0xb9ceb6, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.08, 220);
+    camera.position.set(0, 1.35, 9.2);
+
+    function makeCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return { c, ctx: c.getContext('2d') };
+    }
+
+    function rand(a, b) { return a + Math.random() * (b - a); }
+
+    function createConcreteTexture(base = '#9ea39f', verticalStreaks = true) {
+      const S = 512;
+      const { c, ctx } = makeCanvas(S, S);
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, S, S);
+      for (let i = 0; i < 240; i++) {
+        const g = Math.floor(rand(120, 190));
+        ctx.fillStyle = `rgba(${g},${g + 4},${g},${rand(0.03, 0.11)})`;
+        ctx.beginPath();
+        ctx.arc(rand(0, S), rand(0, S), rand(12, 70), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (verticalStreaks) {
+        for (let i = 0; i < 90; i++) {
+          const x = rand(0, S);
+          const w = rand(2, 12);
+          const grad = ctx.createLinearGradient(0, 0, 0, S);
+          const alpha = rand(0.04, 0.16);
+          grad.addColorStop(0, `rgba(45,52,44,${alpha})`);
+          grad.addColorStop(0.8, `rgba(38,48,36,${alpha * 0.6})`);
+          grad.addColorStop(1, 'rgba(30,40,28,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, rand(-50, 120), w, S);
+        }
+      }
+      for (let i = 0; i < 14000; i++) {
+        const v = Math.random() > 0.5 ? 255 : 0;
+        ctx.fillStyle = `rgba(${v},${v},${v},${rand(0.015, 0.06)})`;
+        ctx.fillRect(rand(0, S), rand(0, S), rand(1, 2.5), rand(1, 2.5));
+      }
+      for (let i = 0; i < 45; i++) {
+        ctx.fillStyle = `rgba(${rand(55, 85)},${rand(85, 115)},${rand(45, 70)},${rand(0.06, 0.2)})`;
+        ctx.beginPath();
+        ctx.ellipse(rand(0, S), rand(0, S), rand(8, 38), rand(6, 24), rand(0, Math.PI), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createGroundTexture() {
+      const S = 1024;
+      const { c, ctx } = makeCanvas(S, S);
+      ctx.fillStyle = '#b4b6b3';
+      ctx.fillRect(0, 0, S, S);
+      for (let i = 0; i < 160; i++) {
+        const x = rand(0, S), y = rand(0, S), r = rand(25, 130);
+        const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+        grad.addColorStop(0, `rgba(${rand(95,125)},${rand(78,102)},${rand(52,72)},${rand(0.14,0.42)})`);
+        grad.addColorStop(1, 'rgba(90,75,55,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(55,58,55,0.28)';
+      for (let i = 0; i < 65; i++) {
+        ctx.lineWidth = rand(0.8, 2.2);
+        let x = rand(0, S), y = rand(0, S);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 5; s++) {
+          x += rand(-28, 28);
+          y += rand(8, 34);
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 22000; i++) {
+        ctx.fillStyle = `rgba(${rand(30,80)},${rand(30,75)},${rand(25,60)},${rand(0.03,0.12)})`;
+        ctx.fillRect(rand(0, S), rand(0, S), rand(1, 3), rand(1, 3));
+      }
+      for (let i = 0; i < 240; i++) {
+        ctx.save();
+        ctx.translate(rand(0, S), rand(0, S));
+        ctx.rotate(rand(0, Math.PI * 2));
+        ctx.fillStyle = `rgba(${rand(165,225)},${rand(85,135)},${rand(20,55)},${rand(0.35,0.85)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rand(3, 8), rand(1.5, 4), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 12);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createLeafClusterTexture() {
+      const S = 512;
+      const { c, ctx } = makeCanvas(S, S);
+      ctx.clearRect(0, 0, S, S);
+      function drawLeaf(x, y, len, wid, angle, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(wid, -len * 0.32, wid * 0.72, -len * 0.78, 0, -len);
+        ctx.bezierCurveTo(-wid * 0.72, -len * 0.78, -wid, -len * 0.32, 0, 0);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(220,245,180,0.28)';
+        ctx.lineWidth = Math.max(1, len * 0.035);
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.lineTo(0, -len * 0.88);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const palette = ['#2d5e25', '#3b732d', '#4f8a36', '#24511f', '#659c3f', '#7cae48', '#1e441a'];
+      for (let i = 0; i < 240; i++) {
+        const r = Math.pow(Math.random(), 0.65) * 205;
+        const a = rand(0, Math.PI * 2);
+        const x = S / 2 + Math.cos(a) * r;
+        const y = S / 2 + Math.sin(a) * r;
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        drawLeaf(x, y, rand(28, 72), rand(12, 28), rand(0, Math.PI * 2), col);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createSingleLeafTexture(colorA, colorB) {
+      const S = 128;
+      const { c, ctx } = makeCanvas(S, S);
+      ctx.clearRect(0, 0, S, S);
+      const grad = ctx.createLinearGradient(20, 100, 108, 20);
+      grad.addColorStop(0, colorA);
+      grad.addColorStop(1, colorB);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(64, 112);
+      ctx.bezierCurveTo(22, 88, 14, 42, 64, 16);
+      ctx.bezierCurveTo(114, 42, 106, 88, 64, 112);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90, 40, 10, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(64, 108);
+      ctx.lineTo(64, 22);
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const concreteTex = createConcreteTexture('#b2b5b1', true);
+    concreteTex.repeat.set(1, 2);
+    const concreteDarkTex = createConcreteTexture('#8f948e', true);
+
+    const concreteMat = new THREE.MeshStandardMaterial({
+      map: concreteTex,
+      roughness: 0.92,
+      metalness: 0.02,
+      bumpMap: concreteTex,
+      bumpScale: 0.03
+    });
+
+    const concreteDarkMat = new THREE.MeshStandardMaterial({
+      map: concreteDarkTex,
+      roughness: 0.95,
+      metalness: 0.02,
+      color: 0xcfd2cc
+    });
+
+    const leafTex = createLeafClusterTexture();
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: leafTex,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.82,
+      metalness: 0.0
+    });
+
+    const sunLeafMat = new THREE.MeshStandardMaterial({
+      map: leafTex,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      color: 0xd7e67a
+    });
+
+    const hemi = new THREE.HemisphereLight(0xeef7e6, 0x3b4632, 1.15);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff3c8, 3.1);
+    sun.position.set(-12, 16, 6);
+    sun.target.position.set(1, 0, -16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 60;
+    sun.shadow.camera.left = -22;
+    sun.shadow.camera.right = 22;
+    sun.shadow.camera.top = 22;
+    sun.shadow.camera.bottom = -22;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    const endGlow = new THREE.PointLight(0xfff0b0, 2.4, 28);
+    endGlow.position.set(0.2, 2.6, -26);
+    scene.add(endGlow);
+
+    const leftFill = new THREE.DirectionalLight(0xdff0b8, 0.85);
+    leftFill.position.set(-14, 7, 4);
+    scene.add(leftFill);
+
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: createGroundTexture(),
+      roughness: 0.96,
+      metalness: 0.0
+    });
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(42, 90), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -18);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const skyPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf4fae8, fog: false })
+    );
+    skyPlane.position.set(0.2, 4.4, -40);
+    scene.add(skyPlane);
+
+    for (let i = 0; i < 18; i++) {
+      const sp = new THREE.Mesh(
+        new THREE.PlaneGeometry(rand(2.2, 4.8), rand(3.5, 7.5)),
+        new THREE.MeshBasicMaterial({
+          map: leafTex,
+          alphaTest: 0.3,
+          color: new THREE.Color().setHSL(0.28, 0.35, rand(0.35, 0.62)),
+          transparent: true,
+          opacity: 0.85
+        })
+      );
+      sp.position.set(rand(-9, 9), rand(2.5, 6.2), rand(-31, -39));
+      scene.add(sp);
+    }
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.22, 7.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0x5b4331, roughness: 0.95 })
+    );
+    trunk.position.set(0.4, 3.6, -31);
+    scene.add(trunk);
+
+    const trunkCrown = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.2), leafMat);
+    trunkCrown.position.set(0.4, 7.0, -31);
+    scene.add(trunkCrown);
+
+    const pergolaGroup = new THREE.Group();
+    scene.add(pergolaGroup);
+
+    const bayCount = 7;
+    const baySpacing = 4.6;
+    const startZ = 6.0;
+    const colHeight = 4.9;
+    const leftX = -2.65;
+    const rightX = 2.55;
+
+    function addColumn(x, z, w = 0.62, d = 0.72) {
+      const geo = new THREE.BoxGeometry(w, colHeight, d);
+      const mesh = new THREE.Mesh(geo, concreteMat);
+      mesh.position.set(x, colHeight / 2, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      pergolaGroup.add(mesh);
+
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.16, 0.35, d + 0.16),
+        concreteDarkMat
+      );
+      base.position.set(x, 0.175, z);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      pergolaGroup.add(base);
+    }
+
+    for (let i = 0; i < bayCount; i++) {
+      const z = startZ - i * baySpacing;
+      addColumn(leftX, z, 0.72, 0.85);
+      if (i >= 2) addColumn(rightX, z, 0.58, 0.68);
+    }
+
+    for (let i = 0; i < bayCount; i++) {
+      const z = startZ - i * baySpacing;
+      const cross = new THREE.Mesh(
+        new THREE.BoxGeometry(6.1, 0.44, 0.66),
+        concreteMat
+      );
+      cross.position.set(-0.05, colHeight + 0.16, z);
+      cross.castShadow = true;
+      cross.receiveShadow = true;
+      pergolaGroup.add(cross);
+
+      const topSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(6.4, 0.18, 0.92),
+        concreteDarkMat
+      );
+      topSlab.position.set(-0.05, colHeight + 0.46, z);
+      topSlab.castShadow = true;
+      pergolaGroup.add(topSlab);
+    }
+
+    for (const lx of [leftX, rightX]) {
+      const longBeam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.34, bayCount * baySpacing + 1),
+        concreteMat
+      );
+      longBeam.position.set(lx, colHeight + 0.34, startZ - (bayCount - 1) * baySpacing / 2);
+      longBeam.castShadow = true;
+      pergolaGroup.add(longBeam);
+    }
+
+    function addBench(x, z, length, facingRight = true) {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.24, length),
+        concreteMat
+      );
+      top.position.y = 0.86;
+      top.castShadow = true;
+      top.receiveShadow = true;
+      g.add(top);
+
+      const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.76, 0.34), concreteDarkMat);
+      leg1.position.set(0, 0.4, -length / 2 + 0.28);
+      leg1.castShadow = true;
+      g.add(leg1);
+
+      const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.76, 0.34), concreteDarkMat);
+      leg2.position.set(0, 0.4, length / 2 - 0.28);
+      leg2.castShadow = true;
+      g.add(leg2);
+
+      const back = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.74, length - 0.6),
+        new THREE.MeshStandardMaterial({ color: 0x3a403d, roughness: 0.95 })
+      );
+      back.position.set(facingRight ? -0.28 : 0.28, 0.41, 0);
+      g.add(back);
+
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    addBench(-2.75, 8.1, 2.8, true);
+    addBench(-2.75, 4.9, 2.5, true);
+    addBench(2.78, 8.0, 2.9, false);
+
+    function addFoliageCloud(cx, cy, cz, rx, ry, rz, count, sizeRange, useSunLeaf = false) {
+      const mat = useSunLeaf ? sunLeafMat : leafMat;
+      for (let i = 0; i < count; i++) {
+        const size = rand(sizeRange[0], sizeRange[1]);
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+
+        const u = Math.random() * Math.PI * 2;
+        const v = Math.acos(rand(-1, 1));
+        const rr = Math.pow(Math.random(), 0.55);
+
+        plane.position.set(
+          cx + Math.sin(v) * Math.cos(u) * rx * rr,
+          cy + Math.cos(v) * ry * rr,
+          cz + Math.sin(v) * Math.sin(u) * rz * rr
+        );
+
+        plane.rotation.set(
+          rand(-0.8, 0.8),
+          rand(0, Math.PI * 2),
+          rand(-0.6, 0.6)
+        );
+
+        plane.castShadow = Math.random() > 0.45;
+        plane.receiveShadow = true;
+        scene.add(plane);
+      }
+    }
+
+    addFoliageCloud(3.25, 2.45, 6.8, 1.35, 2.6, 3.1, 130, [1.5, 3.0]);
+    addFoliageCloud(3.1, 2.8, 2.8, 1.25, 2.5, 3.4, 150, [1.5, 3.1]);
+    addFoliageCloud(2.95, 3.0, -1.6, 1.15, 2.3, 3.2, 130, [1.4, 2.8]);
+    addFoliageCloud(2.9, 3.4, -6.2, 1.0, 2.2, 3.0, 95, [1.3, 2.6]);
+
+    addFoliageCloud(2.2, 5.2, 4.5, 2.2, 1.1, 4.5, 90, [1.4, 2.7]);
+    addFoliageCloud(1.4, 5.25, -2.5, 2.5, 0.95, 4.8, 85, [1.4, 2.6]);
+
+    addFoliageCloud(0.2, 5.1, 3.0, 2.0, 1.0, 2.6, 65, [1.3, 2.5]);
+    addFoliageCloud(0.0, 5.2, -2.0, 2.2, 1.0, 2.8, 65, [1.3, 2.5]);
+    addFoliageCloud(-0.2, 5.1, -7.2, 1.8, 0.9, 2.4, 50, [1.2, 2.3]);
+
+    addFoliageCloud(-4.6, 2.3, 6.5, 1.6, 2.4, 3.2, 95, [1.5, 3.0]);
+    addFoliageCloud(-4.9, 2.7, 1.5, 1.8, 2.7, 3.6, 110, [1.5, 3.0]);
+    addFoliageCloud(-4.4, 2.3, -3.5, 1.5, 2.2, 3.1, 90, [1.4, 2.8]);
+    addFoliageCloud(-3.4, 1.2, -8.5, 1.2, 1.2, 2.4, 55, [1.1, 2.1]);
+
+    addFoliageCloud(-2.6, 2.4, 9.2, 1.5, 1.4, 1.4, 48, [1.0, 2.0], true);
+    addFoliageCloud(-3.8, 4.4, 5.2, 1.8, 1.6, 2.2, 60, [1.2, 2.4], true);
+    addFoliageCloud(-3.6, 3.2, 0.2, 1.6, 1.5, 2.0, 42, [1.1, 2.2], true);
+
+    addFoliageCloud(-1.85, 0.5, 3.2, 0.55, 0.55, 3.0, 42, [0.55, 1.15]);
+    addFoliageCloud(1.65, 0.55, -2.2, 0.55, 0.65, 3.2, 48, [0.55, 1.2]);
+    addFoliageCloud(-1.9, 0.6, -5.8, 0.6, 0.6, 2.8, 40, [0.55, 1.15]);
+    addFoliageCloud(1.55, 0.65, -8.2, 0.55, 0.7, 2.5, 35, [0.5, 1.1]);
+
+    const rightWallMat = new THREE.MeshStandardMaterial({
+      map: concreteDarkTex,
+      color: 0x22331f,
+      roughness: 0.98
+    });
+    const rightVineBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 16.5), rightWallMat);
+    rightVineBack.position.set(3.55, 2.2, 1.5);
+    rightVineBack.castShadow = true;
+    rightVineBack.receiveShadow = true;
+    scene.add(rightVineBack);
+
+    const leafTex1 = createSingleLeafTexture('#b65318', '#e99a2e');
+    const leafTex2 = createSingleLeafTexture('#8d3b12', '#cf6a20');
+    const leafTex3 = createSingleLeafTexture('#d48b28', '#f2c14e');
+
+    const fallenLeafMats = [leafTex1, leafTex2, leafTex3].map(
+      (tex) => new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+        roughness: 0.85
+      })
+    );
+
+    const leafGeo = new THREE.PlaneGeometry(0.22, 0.22);
+
+    for (let i = 0; i < 360; i++) {
+      const mat = fallenLeafMats[Math.floor(Math.random() * fallenLeafMats.length)];
+      const leaf = new THREE.Mesh(leafGeo, mat);
+
+      const z = rand(-15, 10.5);
+      let x = rand(-2.2, 2.2);
+      if (Math.random() < 0.35) {
+        x = (Math.random() > 0.5 ? 1 : -1) * rand(1.2, 2.4);
+      }
+
+      const s = rand(0.65, 1.55);
+      leaf.scale.setScalar(s);
+      leaf.position.set(x, 0.018 + Math.random() * 0.012, z);
+      leaf.rotation.x = -Math.PI / 2 + rand(-0.12, 0.12);
+      leaf.rotation.z = rand(0, Math.PI * 2);
+      scene.add(leaf);
+    }
+
+    const dirtPatchMat = new THREE.MeshStandardMaterial({
+      color: 0x8c4d24,
+      roughness: 1
+    });
+    for (let i = 0; i < 28; i++) {
+      const patch = new THREE.Mesh(
+        new THREE.CircleGeometry(rand(0.18, 0.52), 10),
+        dirtPatchMat
+      );
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(rand(-0.6, 2.1), 0.012, rand(-13, -1));
+      scene.add(patch);
+    }
+
+    const dustGeo = new THREE.BufferGeometry();
+    const dustCount = 380;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = rand(-3.2, 3.2);
+      dustPositions[i * 3 + 1] = rand(0.3, 5.2);
+      dustPositions[i * 3 + 2] = rand(-26, 10);
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+
+    const dustMat = new THREE.PointsMaterial({
+      color: 0xfff5cf,
+      size: 0.055,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const dust = new THREE.Points(dustGeo, dustMat);
+    scene.add(dust);
+
+    const state = {
+      yaw: 0,
+      pitch: -0.03,
+      moveForward: 0,
+      moveRight: 0,
+      boost: false,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      bobTime: 0
+    };
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.boost = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.boost = false;
+    });
+
+    const canvas = renderer.domElement;
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      state.dragging = true;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.dragging && document.pointerLockElement !== canvas) return;
+      const dx = state.dragging ? (e.clientX - state.lastX) : e.movementX;
+      const dy = state.dragging ? (e.clientY - state.lastY) : e.movementY;
+      if (state.dragging) {
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+      }
+      state.yaw -= dx * 0.0026;
+      state.pitch -= dy * 0.0022;
+      state.pitch = Math.max(-1.15, Math.min(1.05, state.pitch));
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.dragging = false;
+    });
+
+    canvas.addEventListener('click', () => {
+      if (!('ontouchstart' in window) && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+      }
+    });
+
+    let touchId = null;
+    let lastTouchX = 0, lastTouchY = 0;
+
+    canvas.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      touchId = t.identifier;
+      lastTouchX = t.clientX;
+      lastTouchY = t.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchId) {
+          const dx = t.clientX - lastTouchX;
+          const dy = t.clientY - lastTouchY;
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+          state.yaw -= dx * 0.0045;
+          state.pitch -= dy * 0.0038;
+          state.pitch = Math.max(-1.1, Math.min(1.0, state.pitch));
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => { touchId = null; });
+
+    const padState = { up: 0, down: 0, left: 0, right: 0 };
+    function bindPadState(id, key) {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); padState[key] = 1; };
+      const off = (e) => { e.preventDefault(); padState[key] = 0; };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('mousedown', on);
+      el.addEventListener('mouseup', off);
+      el.addEventListener('mouseleave', off);
+    }
+    bindPadState('btnUp', 'up');
+    bindPadState('btnDown', 'down');
+    bindPadState('btnLeft', 'left');
+    bindPadState('btnRight', 'right');
+
+    const bounds = {
+      minX: -2.12,
+      maxX: 2.08,
+      minZ: -29.5,
+      maxZ: 10.2
+    };
+
+    const velocity = new THREE.Vector3();
+    const clock = new THREE.Clock();
+
+    function updateControls(dt) {
+      let f = 0;
+      let r = 0;
+
+      if (keys['KeyW'] || keys['ArrowUp']) f += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) f -= 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) r -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) r += 1;
+
+      f += (padState.up - padState.down);
+      r += (padState.right - padState.left);
+
+      f = Math.max(-1, Math.min(1, f));
+      r = Math.max(-1, Math.min(1, r));
+
+      const speed = state.boost ? 5.2 : 2.65;
+
+      const sin = Math.sin(state.yaw);
+      const cos = Math.cos(state.yaw);
+
+      const forwardX = -sin;
+      const forwardZ = -cos;
+
+      const rightX = cos;
+      const rightZ = -sin;
+
+      const targetVX = (forwardX * f + rightX * r) * speed;
+      const targetVZ = (forwardZ * f + rightZ * r) * speed;
+
+      velocity.x += (targetVX - velocity.x) * Math.min(1, dt * 10);
+      velocity.z += (targetVZ - velocity.z) * Math.min(1, dt * 10);
+
+      camera.position.x += velocity.x * dt;
+      camera.position.z += velocity.z * dt;
+
+      camera.position.x = Math.max(bounds.minX, Math.min(bounds.maxX, camera.position.x));
+      camera.position.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, camera.position.z));
+
+      const moving = Math.hypot(velocity.x, velocity.z) > 0.25;
+      if (moving) {
+        state.bobTime += dt * (state.boost ? 11 : 7.5);
+      }
+      const bobY = moving ? Math.sin(state.bobTime) * 0.032 : 0;
+      camera.position.y = 1.35 + bobY;
+
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updateControls(dt);
+
+      const t = performance.now() * 0.00015;
+      dust.rotation.y = Math.sin(t) * 0.03;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
